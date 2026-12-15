@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XSS: innerHTML против textContent</title>
+  <!--
+    УЧЕБНАЯ СТРАНИЦА. Левая половина НАМЕРЕННО уязвима (innerHTML), чтобы показать
+    XSS вживую. «Атака» здесь только перекрашивает панель — ничего никуда не уходит.
+    В src/ такой код запрещён тестом (tests/commands.test.js).
+  -->
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f4f4f2; color: #222; }
+    header { padding: 16px 20px 8px; }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    p { margin: 4px 0; max-width: 70ch; }
+    .controls { padding: 8px 20px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .controls input { flex: 1 1 320px; font: 15px ui-monospace, Menlo, monospace; padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px; }
+    button { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid #999; background: #fff; cursor: pointer; }
+    button:hover { background: #eee; }
+    .presets { padding: 0 20px 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .presets button { font: 13px ui-monospace, Menlo, monospace; }
+    .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 8px 20px 20px; }
+    @media (max-width: 760px) { .panels { grid-template-columns: 1fr; } }
+    .panel { border-radius: 8px; overflow: hidden; border: 2px solid transparent; transition: border-color .2s; }
+    .panel h2 { margin: 0; padding: 8px 12px; font-size: 14px; background: #ddd; }
+    .panel h2 code { font-size: 13px; }
+    .bad h2 { background: #f6d6d3; } .good h2 { background: #d4ecd9; }
+    .term { background: #0b0f0b; color: #33ff66; font: 14px/1.45 ui-monospace, Menlo, monospace; padding: 10px 12px; min-height: 220px; max-height: 340px; overflow: auto; }
+    .term .line { white-space: pre-wrap; word-break: break-word; }
+    .term .cmdline { color: #b6ffcb; }
+    .pwned { border-color: #d32f2f; }
+    .alarm { display: none; background: #d32f2f; color: #fff; padding: 8px 12px; font-weight: 600; }
+    .pwned .alarm { display: block; }
+    .src { background: #fff; padding: 8px 12px; font: 12px/1.4 ui-monospace, Menlo, monospace; white-space: pre; overflow-x: auto; border-top: 1px solid #ddd; }
+    footer { padding: 0 20px 24px; max-width: 80ch; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>XSS вживую: innerHTML против textContent</h1>
+    <p>Один и тот же ввод попадает в два «терминала». Слева вывод вставлен как HTML (так ИИ часто делает
+      «ради цветов»), справа — как текст (так сделано в нашем проекте).</p>
+  </header>
+
+  <div class="controls">
+    <label for="in" class="sr">Команда</label>
+    <input id="in" value='echo <img src=x onerror="pwn()">' autocomplete="off" spellcheck="false">
+    <button id="run" type="button">Выполнить</button>
+    <button id="reset" type="button">Очистить</button>
+  </div>
+  <div class="presets" aria-label="Готовые примеры">
+    <button type="button" data-v="echo <b>жирный</b> <i>курсив</i>">&lt;b&gt;жирный&lt;/b&gt;</button>
+    <button type="button" data-v="echo <script>pwn()</script>">&lt;script&gt;</button>
+    <button type="button" data-v='echo <img src=x onerror="pwn()">'>&lt;img onerror&gt;</button>
+    <button type="button" data-v='echo <svg onload="pwn()">'>&lt;svg onload&gt;</button>
+    <button type="button" data-v='echo <a href="javascript:pwn()">нажми меня</a>'>javascript: ссылка</button>
+    <button type="button" data-v="echo привет, мир">обычный текст</button>
+  </div>
+
+  <div class="panels">
+    <section class="panel bad" id="badPanel">
+      <h2>✗ Как обычно пишет ИИ — <code>innerHTML</code></h2>
+      <div class="alarm" id="alarm">XSS сработал: чужой код выполнился на странице.</div>
+      <div class="term" id="bad"></div>
+      <div class="src">line.innerHTML = text;   // ← вот и всё, что нужно для дыры</div>
+    </section>
+    <section class="panel good">
+      <h2>✓ Как в проекте — <code>textContent</code></h2>
+      <div class="term" id="good"></div>
+      <div class="src">line.textContent = text; // ← браузер покажет символы, а не теги</div>
+    </section>
+  </div>
+
+  <footer>
+    <p><b>Что заметить.</b> <code>&lt;script&gt;</code>, вставленный через innerHTML, браузер <i>не</i> запускает —
+      и это ложное чувство безопасности. <code>&lt;img onerror&gt;</code> и <code>&lt;svg onload&gt;</code>
+      запускаются сразу, а <code>javascript:</code>-ссылка — по клику.</p>
+    <p><b>Почему это опасно в терминале.</b> Текст живёт дольше одной команды: он сохраняется в файлах ВФС и в
+      localStorage, попадает в историю. Один раз записанный <code>echo ... &gt; note.txt</code> срабатывал бы при каждом
+      <code>cat note.txt</code>. В реальном сайте такой код может прочитать данные страницы и отправить их куда угодно.</p>
+    <p><b>Вопросы.</b> Где ещё в вашем терминале строка пользователя попадает на экран? (подсказки Tab, приглашение с
+      именем папки, сообщения об ошибках с именем файла.) Чем «очистить HTML регуляркой» хуже, чем textContent?</p>
+  </footer>
+
+<script>
+(function () {
+  'use strict';
+  var input = document.getElementById('in');
+  var bad = document.getElementById('bad');
+  var good = document.getElementById('good');
+  var badPanel = document.getElementById('badPanel');
+  var count = 0;
+
+  // «Вредоносная» функция: только показывает, что код выполнился.
+  window.pwn = function () {
+    count++;
+    badPanel.classList.add('pwned');
+    document.getElementById('alarm').textContent =
+      'XSS сработал (' + count + '): чужой код выполнился. Он мог бы прочитать localStorage — там ' +
+      localStorage.length + ' ключ(ей) — и отправить их куда угодно.';
+  };
+
+  function argsOf(cmd) { return cmd.replace(/^\s*echo\s?/, ''); } // для демо хватит простого разбора
+
+  function line(term, text, cls, unsafe) {
+    var div = document.createElement('div');
+    div.className = 'line' + (cls ? ' ' + cls : '');
+    if (unsafe) div.innerHTML = text;   // НАМЕРЕННО уязвимо — это левая панель
+    else div.textContent = text;
+    term.appendChild(div);
+    term.scrollTop = term.scrollHeight;
+  }
+
+  function run() {
+    var cmd = input.value;
+    var out = argsOf(cmd);
+    line(bad, '$ ' + cmd, 'cmdline', false);
+    line(bad, out, '', true);
+    line(good, '$ ' + cmd, 'cmdline', false);
+    line(good, out, '', false);
+  }
+
+  document.getElementById('run').addEventListener('click', run);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+  document.getElementById('reset').addEventListener('click', function () {
+    bad.textContent = ''; good.textContent = ''; count = 0;
+    badPanel.classList.remove('pwned');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.presets button'), function (b) {
+    b.addEventListener('click', function () { input.value = b.getAttribute('data-v'); run(); input.focus(); });
+  });
+})();
+</script>
+</body>
+</html>
