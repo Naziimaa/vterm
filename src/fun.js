@@ -68,7 +68,7 @@
 
   C.register('cowsay', 'cowsay текст — корова говорит', function (args) {
     var text = args.join(' ') || 'Муу. Напиши что-нибудь после cowsay.';
-    var lines = wrap(text, 36);
+    var lines = wrap(text, 28); // узко, чтобы влезало на телефоне даже в крупной теме
     var w = lines.reduce(function (m, l) { return Math.max(m, l.length); }, 0);
     var bubble = [' ' + repeat('_', w + 2)];
     lines.forEach(function (l, i) {

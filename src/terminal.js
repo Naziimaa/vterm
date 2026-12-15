@@ -107,34 +107,52 @@
     show(res || {});
   }
 
-  input.addEventListener('keydown', function (e) {
-    if (busy) { e.preventDefault(); return; }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      var line = input.value;
-      input.value = '';
-      run(line);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      input.value = history.up(input.value);
-      moveCaretToEnd();
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      input.value = history.down();
-      moveCaretToEnd();
-    } else if (e.key === 'Tab') {
-      e.preventDefault();
-      tabComplete();
-    } else if (e.key === 'l' && e.ctrlKey) {
-      e.preventDefault();
-      output.textContent = '';
-    } else if (e.key === 'c' && e.ctrlKey && !window.getSelection().toString()) {
-      e.preventDefault();
+  // Действия — общие для клавиатуры и кнопок на телефоне
+  var actions = {
+    enter: function () { var line = input.value; input.value = ''; run(line); },
+    up: function () { input.value = history.up(input.value); moveCaretToEnd(); },
+    down: function () { input.value = history.down(); moveCaretToEnd(); },
+    tab: function () { tabComplete(); },
+    clear: function () { output.textContent = ''; },
+    cancel: function () {
       print(promptText() + input.value + '^C', 'echo');
       input.value = '';
       history.resetCursor();
     }
+  };
+
+  input.addEventListener('keydown', function (e) {
+    if (busy) { e.preventDefault(); return; }
+    var a = null;
+    if (e.key === 'Enter') a = 'enter';
+    else if (e.key === 'ArrowUp') a = 'up';
+    else if (e.key === 'ArrowDown') a = 'down';
+    else if (e.key === 'Tab' && !e.shiftKey) a = 'tab';
+    else if (e.key === 'l' && e.ctrlKey) a = 'clear';
+    else if (e.key === 'c' && e.ctrlKey && !window.getSelection().toString()) a = 'cancel';
+    if (!a) return;
+    e.preventDefault();
+    actions[a]();
   });
+
+  // Панель для телефона: ↑ ↓ Tab ^C. pointerdown + preventDefault — чтобы
+  // кнопка не забирала фокус и экранная клавиатура не пряталась.
+  var keybar = document.getElementById('keybar');
+  if (keybar) {
+    keybar.addEventListener('pointerdown', function (e) {
+      var btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      e.preventDefault();
+      if (busy) return;
+      actions[btn.getAttribute('data-act')]();
+      input.focus();
+    });
+    keybar.addEventListener('click', function (e) { e.preventDefault(); }); // клавиатура с Enter/Space
+    keybar.addEventListener('keydown', function (e) {
+      var btn = e.target.closest('button[data-act]');
+      if (btn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!busy) actions[btn.getAttribute('data-act')](); }
+    });
+  }
 
   function moveCaretToEnd() {
     setTimeout(function () { input.selectionStart = input.selectionEnd = input.value.length; }, 0);
@@ -144,7 +162,7 @@
     var v = input.value;
     var opts = C.complete(v, ctx);
     if (!opts.length) return;
-    var m = v.match(/(\S*)$/);
+    var m = v.match(/([^\s|;&]*)$/); // слово после пробела или | ; &&
     var head = v.slice(0, v.length - m[1].length);
     if (opts.length === 1) {
       input.value = head + opts[0] + (/\/$/.test(opts[0]) ? '' : ' ');

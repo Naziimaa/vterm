@@ -13,9 +13,16 @@
     <div class="input-line">
       <span id="prompt" class="prompt"></span>
       <input id="cmd" class="cmd" type="text" autocomplete="off" autocapitalize="off"
-             autocorrect="off" spellcheck="false" aria-label="Команда">
+             autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Команда">
     </div>
   </main>
+  <nav id="keybar" class="keybar" aria-label="Клавиши терминала">
+    <button type="button" data-act="up" aria-label="Предыдущая команда">↑</button>
+    <button type="button" data-act="down" aria-label="Следующая команда">↓</button>
+    <button type="button" data-act="tab" aria-label="Дополнить">Tab</button>
+    <button type="button" data-act="cancel" aria-label="Отменить ввод">^C</button>
+    <button type="button" data-act="clear" aria-label="Очистить экран">clear</button>
+  </nav>
 
   <script src="src/parser.js"></script>
   <script src="src/vfs.js"></script>
