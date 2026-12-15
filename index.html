@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Страница ничего не загружает и никуда не отправляет: только свои файлы. -->
+  <title>vterm — собери свой терминал</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="theme-retro">
+  <main id="screen" class="screen" aria-label="Терминал">
+    <div id="output" class="output" role="log" aria-live="polite"></div>
+    <div class="input-line">
+      <span id="prompt" class="prompt"></span>
+      <input id="cmd" class="cmd" type="text" autocomplete="off" autocapitalize="off"
+             autocorrect="off" spellcheck="false" aria-label="Команда">
+    </div>
+  </main>
+
+  <script src="src/parser.js"></script>
+  <script src="src/vfs.js"></script>
+  <script src="src/commands.js"></script>
+  <script src="src/terminal.js"></script>
+</body>
+</html>
