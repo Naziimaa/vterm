@@ -77,12 +77,19 @@
   }
   ctx.playAnim = playAnim;
 
+  // Показ результата. parts (от ; && |) показываем по очереди: анимация одной
+  // команды должна закончиться до вывода следующей.
   function show(res) {
-    if (res.clear) output.textContent = '';
-    print(res.out);
-    print(res.err, 'err');
-    if (res.anim && res.anim.length) playAnim(res.anim, afterRun);
-    else afterRun();
+    var queue = res.parts || [res];
+    (function next(i) {
+      if (i >= queue.length) { afterRun(); return; }
+      var r = queue[i];
+      if (r.clear) output.textContent = '';
+      print(r.out);
+      print(r.err, 'err');
+      if (r.anim && r.anim.length) playAnim(r.anim, function () { next(i + 1); });
+      else next(i + 1);
+    })(0);
   }
 
   function afterRun() {
