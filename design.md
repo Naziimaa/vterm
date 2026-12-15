@@ -75,18 +75,23 @@ DOM, команды возвращают **строки**, а не HTML. Поэ�
 ```
 /
 ├── home/guest/
-│   ├── readme.txt          «начни с help»
+│   ├── readme.txt           «начни с help»
 │   ├── notes.txt
-│   ├── .secret             пасхалка (видна только ls -a)
-│   └── quest/              мини-игра «Подвал»
+│   ├── .secret              пасхалка (видна только ls -a)
+│   └── quest/               мини-игра «Бабушкин сейф» (src/quest.js)
 │       ├── start.txt
-│       ├── hall/  note.txt, .dust
-│       ├── kitchen/  recipe.txt
-│       └── cellar/  door.txt   (заперто, нужен код → unlock XXXX)
-├── etc/motd, etc/passwd    (шуточный, без паролей)
+│       ├── hall/      note.txt, .dust      ← 1-я цифра, нужен ls -a
+│       ├── kitchen/   recipe.txt           ← 2-я цифра
+│       ├── attic/old/box/letter.txt        ← 3-я цифра, глубокий cd
+│       └── cellar/    door.txt, vault/ 🔒  ← unlock КОД, только из cellar
+├── etc/   motd, passwd (шуточный, без паролей), grandma.conf ← 4-я цифра
 ├── tmp/
 └── var/log/boot.log
 ```
+
+Квест: прочитанные файлы-подсказки помечаются `seen: true` прямо в узле ФС,
+поэтому прогресс сохраняется вместе с ФС. Запертая папка (`locked: true`)
+не открывается через `cd`, `ls`, `cat`, и в неё нельзя писать через `touch`/`>`.
 
 ## 4. Команды
 
@@ -108,7 +113,12 @@ DOM, команды возвращают **строки**, а не HTML. Поэ�
 `fortune`, `cowsay текст`, `coffee`, `hack` (фейковая «взломка», только анимация
 текста), `theme retro|cyber|granny`, `whoami`, `date`, `sudo` (отказ с шуткой),
 `rm` (только шутка — удалять у нас нечего бояться, но команда «защищена»),
-`unlock код` (квест), `reset` (вернуть ФС и историю к началу).
+`unlock код` (квест), `quest` (прогресс), `reset --yes` (вернуть ФС и историю к началу).
+Скрытые (нет в help): `xyzzy`, `42`, `exit`, `vim`, `grandma`, `sudo make me a sandwich`.
+
+Темы меняют цвета, шрифт, приглашение (`guest@vterm`, `n30n@grid`,
+`внучек@бабушкин-пк`) и анимацию загрузки. Шрифт во всех темах моноширинный —
+иначе ASCII-арт (`cowsay`, сейф) разъезжается.
 
 ## 5. История
 

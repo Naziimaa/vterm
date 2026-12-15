@@ -24,11 +24,11 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font); }
 .line.err { color: var(--err); }
 .line.dim { color: var(--dim); }
 
-.input-line { display: flex; align-items: baseline; }
-.prompt { white-space: pre; color: var(--accent); }
+.input-line { display: flex; flex-wrap: wrap; align-items: baseline; }
+.prompt { white-space: pre-wrap; word-break: break-all; color: var(--accent); }
 .cmd {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12ch;
+  min-width: 12ch; /* длинное приглашение не должно сжать поле до нуля */
   background: transparent;
   border: 0;
   outline: none;
@@ -39,3 +39,45 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font); }
   padding: 0;
 }
 .cmd:disabled { opacity: .4; }
+
+/* ---------- Темы ---------- */
+
+body.theme-cyber {
+  --bg: #0a0014;
+  --fg: #00f0ff;
+  --dim: #8a5cff;
+  --err: #ff2e88;
+  --accent: #ff2e88;
+  --glow: 0 0 6px rgba(0, 240, 255, .7);
+}
+body.theme-cyber .screen {
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at top, #1a0033 0%, var(--bg) 70%);
+}
+
+body.theme-retro .screen {
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 1px, transparent 1px 3px), var(--bg);
+}
+
+body.theme-granny {
+  --bg: #fff8e7;
+  --fg: #3b2a1a;
+  --dim: #8a6d4b;
+  --err: #b3261e;
+  --accent: #2e5d34;
+  --glow: none;
+  --font: "Courier New", "Courier", monospace; /* моноширинный, иначе ASCII-арт разъедется */
+  font-size: 22px;
+  line-height: 1.6;
+}
+body.theme-granny .screen {
+  background:
+    radial-gradient(circle at 20px 20px, rgba(179, 38, 30, .07) 6px, transparent 7px) 0 0 / 40px 40px,
+    var(--bg);
+}
+body.theme-granny .cmd { caret-color: var(--err); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

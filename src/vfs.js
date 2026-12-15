@@ -116,7 +116,7 @@
     var r = this.stat(cwd, path);
     if (r.error) return r;
     if (r.node.type === 'dir') return { error: E.ISDIR };
-    return { content: r.node.content };
+    return { content: r.node.content, node: r.node };
   };
 
   // Родитель + имя последнего сегмента — для создания.

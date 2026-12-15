@@ -157,7 +157,7 @@
   // Загрузка: хук уровня 2 может показать анимацию; иначе — просто приветствие
   renderPrompt();
   var boot = window.VTermHooks && window.VTermHooks.boot;
-  if (boot) boot(ctx, function () { input.focus(); });
+  if (boot) boot(ctx, function () { renderPrompt(); input.focus(); });
   else { print('Виртуальный терминал. Введи help.'); input.focus(); }
 
   window.vterm = ctx; // для отладки в консоли
