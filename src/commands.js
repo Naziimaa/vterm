@@ -97,6 +97,71 @@
     return { err: errs.join('\n') || undefined };
   });
 
+  // Ключи вида -r, -f, -rf, -fr. Возвращает { flags, rest } или { error }.
+  function flags(cmd, args, allowed) {
+    var f = {}, rest = [], noMore = false;
+    for (var i = 0; i < args.length; i++) {
+      var a = args[i];
+      if (!noMore && a === '--') { noMore = true; continue; }
+      if (!noMore && a.length > 1 && a.charAt(0) === '-') {
+        for (var j = 1; j < a.length; j++) {
+          var ch = a.charAt(j) === 'R' ? 'r' : a.charAt(j);
+          if (allowed.indexOf(ch) === -1) return { error: cmd + ': неизвестный ключ -' + a.charAt(j) };
+          f[ch] = true;
+        }
+      } else rest.push(a);
+    }
+    return { flags: f, rest: rest };
+  }
+
+  register('rm', 'rm [-r] [-f] путь… — удалить файл (папку — с -r). Корзины нет!', function (args, ctx) {
+    var p = flags('rm', args, 'rf');
+    if (p.error) return { err: p.error };
+    if (!p.rest.length) return p.flags.f ? {} : fail('rm', '', 'укажи, что удалить');
+    var errs = [];
+    p.rest.forEach(function (path) {
+      var r = ctx.fs.remove(ctx.cwd, path, p.flags.r);
+      if (!r.error) return;
+      if (r.root) errs.push('rm: ну уж нет. Корень не удаляется даже в виртуальной ФС.');
+      else if (!(p.flags.f && /Нет такого/.test(r.error))) errs.push('rm: ' + path + ': ' + r.error);
+    });
+    return { err: errs.join('\n') || undefined };
+  });
+
+  register('mv', 'mv откуда куда — переместить или переименовать', function (args, ctx) {
+    var p = flags('mv', args, '');
+    if (p.error) return { err: p.error };
+    if (p.rest.length < 2) return fail('mv', '', 'нужно два пути: mv откуда куда');
+    var dst = p.rest[p.rest.length - 1], srcs = p.rest.slice(0, -1);
+    if (srcs.length > 1) {
+      var d = ctx.fs.stat(ctx.cwd, dst);
+      if (d.error || d.node.type !== 'dir') return fail('mv', dst, 'при нескольких источниках цель должна быть папкой');
+    }
+    var errs = [];
+    srcs.forEach(function (src) {
+      var r = ctx.fs.move(ctx.cwd, src, dst);
+      if (r.error) errs.push('mv: ' + src + ': ' + r.error);
+    });
+    return { err: errs.join('\n') || undefined };
+  });
+
+  register('cp', 'cp [-r] откуда куда — скопировать (папку — с -r)', function (args, ctx) {
+    var p = flags('cp', args, 'r');
+    if (p.error) return { err: p.error };
+    if (p.rest.length < 2) return fail('cp', '', 'нужно два пути: cp откуда куда');
+    var dst = p.rest[p.rest.length - 1], srcs = p.rest.slice(0, -1);
+    if (srcs.length > 1) {
+      var d = ctx.fs.stat(ctx.cwd, dst);
+      if (d.error || d.node.type !== 'dir') return fail('cp', dst, 'при нескольких источниках цель должна быть папкой');
+    }
+    var errs = [];
+    srcs.forEach(function (src) {
+      var r = ctx.fs.copy(ctx.cwd, src, dst, p.flags.r);
+      if (r.error) errs.push('cp: ' + src + ': ' + r.error);
+    });
+    return { err: errs.join('\n') || undefined };
+  });
+
   register('echo', 'echo текст… [> файл] — напечатать текст (или записать в файл)', function (args) {
     return { out: args.join(' ') };
   });
@@ -193,7 +258,7 @@
     return s;
   }
 
-  var api = { register: register, registry: registry, execute: execute, complete: complete, History: History, fail: fail };
+  var api = { flags: flags, register: register, registry: registry, execute: execute, complete: complete, History: History, fail: fail };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VCommands = api;
 })(this);

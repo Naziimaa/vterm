@@ -111,12 +111,6 @@
     return { err: 'sudo: guest не в файле sudoers. Об этом инциденте будет доложено бабушке.' };
   });
 
-  C.register('rm', 'rm — удаление (отключено, тут ничего не удаляется)', function (args) {
-    if (/-\w*r/.test(args.join(' ')) && args.indexOf('/') !== -1)
-      return { err: 'rm: ну уж нет. Даже в виртуальной ФС. Попробуй fortune.' };
-    return { err: 'rm: в этом терминале ничего не удаляется. Это фича.' };
-  });
-
   C.register('reset', 'reset — вернуть файлы, историю и квест к началу', function (args, ctx) {
     if (args[0] !== '--yes') return { out: 'Это сотрёт твои файлы и историю. Чтобы подтвердить: reset --yes' };
     if (ctx.resetFs) ctx.resetFs();
