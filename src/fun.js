@@ -95,7 +95,7 @@
   C.register('hack', 'hack [цель] — «взломать» что-нибудь (это только анимация)', function (args) {
     var target = args.join(' ') || 'мейнфрейм';
     var frames = ['Подключаюсь к «' + target + '»...'];
-    for (var i = 0; i < 8; i++) frames.push(randHex(48));
+    for (var i = 0; i < 8; i++) frames.push(randHex(40));
     frames.push('ДОСТУП ПОЛУЧЕН');
     frames.push('...шутка. Это браузерная песочница: команды не выходят за пределы этой страницы.');
     return { anim: frames.map(function (t, i) {
