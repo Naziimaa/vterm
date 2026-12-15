@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>vterm — тесты интерфейса</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 20px; background: #fafafa; color: #222; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    #summary { font-weight: 600; margin-bottom: 12px; }
+    .pass { color: #1a7f37; } .fail { color: #c62828; }
+    li { margin: 2px 0; } .why { color: #666; font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; }
+    iframe { width: 720px; height: 360px; border: 1px solid #ccc; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Тесты интерфейса (terminal.js)</h1>
+  <div>Запуск: <code>python3 -m http.server 8765</code> в корне проекта, затем открыть
+    <code>http://127.0.0.1:8765/tests/browser.html</code>. Логику (парсер, ФС, команды) проверяет <code>node --test</code>.</div>
+  <div id="summary">Идут тесты…</div>
+  <ol id="list"></ol>
+  <iframe id="app" title="Тестируемый терминал"></iframe>
+
+<script>
+(function () {
+  'use strict';
+  var frame = document.getElementById('app');
+  var list = document.getElementById('list');
+  var tests = [];
+  function test(name, fn) { tests.push({ name: name, fn: fn }); }
+
+  // ---------- помощники ----------
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function W() { return frame.contentWindow; }
+  function D() { return frame.contentDocument; }
+  function input() { return D().getElementById('cmd'); }
+  function lines() { return Array.prototype.map.call(D().querySelectorAll('#output .line'), function (l) { return l.textContent; }); }
+  function lastLines(n) { var l = lines(); return l.slice(-n); }
+  function assert(cond, msg) { if (!cond) throw new Error(msg || 'утверждение не выполнено'); }
+  function eq(a, b, msg) { if (a !== b) throw new Error((msg ? msg + ': ' : '') + 'ожидали ' + JSON.stringify(b) + ', получили ' + JSON.stringify(a)); }
+
+  async function waitFor(cond, what, ms) {
+    var t0 = Date.now();
+    while (Date.now() - t0 < (ms || 5000)) {
+      try { if (cond()) return; } catch (e) {}
+      await sleep(30);
+    }
+    throw new Error('не дождались: ' + what);
+  }
+  async function idle() { await waitFor(function () { return !input().disabled; }, 'конец анимации'); }
+
+  // Открыть терминал заново. storage — что положить в localStorage до загрузки.
+  async function load(storage, keep) {
+    if (!keep) localStorage.clear();
+    if (storage) Object.keys(storage).forEach(function (k) { localStorage.setItem(k, storage[k]); });
+    await new Promise(function (r) { frame.onload = r; frame.src = '../index.html?t=' + Date.now(); });
+    await waitFor(function () { return W().vterm && input(); }, 'загрузка терминала');
+    await idle();
+    await waitFor(function () { return D().getElementById('prompt').textContent.length > 0; }, 'приглашение');
+  }
+
+  function key(k, opts) {
+    var e = new (W().KeyboardEvent)('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, opts || {}));
+    input().dispatchEvent(e);
+    return e;
+  }
+  async function type(text) { input().value = text; }
+  async function enter(text) { if (text !== undefined) await type(text); key('Enter'); await idle(); }
+  function tap(act) {
+    var btn = D().querySelector('#keybar button[data-act="' + act + '"]');
+    var e = new (W().Event)('pointerdown', { bubbles: true, cancelable: true });
+    btn.dispatchEvent(e);
+    return e;
+  }
+
+  // ---------- тесты ----------
+
+  test('загрузка: анимация, затем приглашение и активное поле', async function () {
+    await load();
+    eq(D().getElementById('prompt').textContent, 'guest@vterm:~$ ');
+    assert(lines().some(function (l) { return /Введи help/.test(l); }), 'нет приветствия');
+    assert(!input().disabled, 'поле выключено');
+  });
+
+  test('XSS: <img onerror> печатается текстом и не исполняется', async function () {
+    await load();
+    W().__xss = 0;
+    await enter('echo <img src=x onerror="window.__xss=1"><script>window.__xss=2<\/script>');
+    await sleep(200);
+    eq(W().__xss, 0, 'код из вывода выполнился');
+    eq(D().querySelectorAll('#output img, #output script').length, 0, 'в выводе появились элементы');
+    // кавычки вокруг значения onerror снял парсер — как сделал бы и bash
+    eq(lastLines(1)[0], '<img src=x onerror=window.__xss=1><script>window.__xss=2<\/script>');
+  });
+
+  test('ошибка выводится строкой с классом err', async function () {
+    await load();
+    await enter('cat nope.txt');
+    var last = D().querySelector('#output .line:last-child');
+    assert(last.classList.contains('err'), 'нет класса err');
+    eq(last.textContent, 'cat: nope.txt: Нет такого файла или папки');
+  });
+
+  test('пустой Enter и дубли не попадают в историю', async function () {
+    await load();
+    await enter('');
+    await enter('   ');
+    await enter('pwd');
+    await enter('pwd');
+    await enter('ls');
+    eq(JSON.stringify(W().vterm.history.items), JSON.stringify(['pwd', 'ls']));
+  });
+
+  test('↑/↓ листают историю и возвращают недописанное', async function () {
+    await load();
+    await enter('pwd');
+    await enter('ls');
+    await type('недопис');
+    key('ArrowUp'); eq(input().value, 'ls');
+    key('ArrowUp'); eq(input().value, 'pwd');
+    key('ArrowUp'); eq(input().value, 'pwd', 'выше первой');
+    key('ArrowDown'); eq(input().value, 'ls');
+    key('ArrowDown'); eq(input().value, 'недопис', 'черновик');
+  });
+
+  test('история, папка и тема переживают перезагрузку', async function () {
+    await load();
+    await enter('cd /tmp');
+    await enter('theme cyber');
+    await load(null, true);
+    eq(D().getElementById('prompt').textContent, 'n30n@grid:/tmp$ ');
+    assert(D().body.classList.contains('theme-cyber'), 'тема не сохранилась');
+    key('ArrowUp'); eq(input().value, 'theme cyber');
+  });
+
+  test('битые данные в localStorage не ломают терминал', async function () {
+    await load({ 'vterm.fs': '{не json', 'vterm.history': '[[[', 'vterm.cwd': '/нет/такой', 'vterm.theme': '<script>' });
+    eq(D().getElementById('prompt').textContent, 'guest@vterm:~$ ');
+    assert(D().body.classList.contains('theme-retro'), 'неизвестная тема должна смениться на retro');
+    await enter('cat readme.txt');
+    assert(lines().some(function (l) { return /Привет/.test(l); }), 'ФС не восстановилась');
+  });
+
+  test('Tab дополняет имя файла и команду после |', async function () {
+    await load();
+    await type('cat rea'); key('Tab');
+    eq(input().value, 'cat readme.txt ');
+    await type('cat readme.txt|gr'); key('Tab');
+    eq(input().value, 'cat readme.txt|grep ');
+    await type('cd qu'); key('Tab');
+    eq(input().value, 'cd quest/');
+  });
+
+  test('Tab при нескольких вариантах показывает список', async function () {
+    await load();
+    await type('h'); key('Tab');
+    assert(/head\s+help\s+history/.test(lastLines(1)[0]), 'нет списка: ' + lastLines(1)[0]);
+  });
+
+  test('Ctrl+C отменяет ввод, Ctrl+L чистит экран', async function () {
+    await load();
+    await type('недописанная команда');
+    key('c', { ctrlKey: true });
+    eq(input().value, '');
+    assert(/недописанная команда\^C$/.test(lastLines(1)[0]), 'нет ^C');
+    key('l', { ctrlKey: true });
+    eq(lines().length, 0);
+  });
+
+  test('clear очищает экран', async function () {
+    await load();
+    await enter('clear');
+    eq(lines().length, 0);
+  });
+
+  test('во время анимации ввод заблокирован', async function () {
+    await load();
+    await type('coffee'); key('Enter');
+    assert(input().disabled, 'поле должно быть выключено во время анимации');
+    var e = key('Enter');
+    assert(e.defaultPrevented, 'нажатие не заблокировано');
+    await idle();
+    assert(/Кофе готов/.test(lastLines(1)[0]), 'анимация не дошла до конца');
+  });
+
+  test('цепочка: вывод после анимации идёт по порядку', async function () {
+    await load();
+    await enter('echo до ; coffee ; echo после');
+    eq(lastLines(1)[0], 'после');
+    var all = lines();
+    assert(all.indexOf('до') < all.indexOf('после'), 'порядок нарушен');
+  });
+
+  test('кнопки для телефона: ↑ Tab ^C не забирают фокус', async function () {
+    await load();
+    await enter('pwd');
+    input().focus();
+    var e = tap('up');
+    assert(e.defaultPrevented, 'pointerdown не отменён — клавиатура на телефоне спрячется');
+    eq(input().value, 'pwd');
+    eq(D().activeElement, input(), 'фокус ушёл с поля');
+    await type('cat rea'); tap('tab');
+    eq(input().value, 'cat readme.txt ');
+    tap('cancel');
+    eq(input().value, '');
+  });
+
+  test('квест целиком через интерфейс', async function () {
+    await load();
+    await enter('cd quest/cellar');
+    await enter('unlock 7392');
+    await enter('cd vault');
+    await enter('cat treasure.txt');
+    assert(lines().some(function (l) { return /пирожки/.test(l); }), 'сейф не открылся');
+  });
+
+  // ---------- запуск ----------
+  (async function () {
+    var passed = 0;
+    for (var i = 0; i < tests.length; i++) {
+      var li = document.createElement('li');
+      try { await tests[i].fn(); li.className = 'pass'; li.textContent = '✔ ' + tests[i].name; passed++; }
+      catch (e) {
+        li.className = 'fail'; li.textContent = '✖ ' + tests[i].name;
+        var why = document.createElement('div'); why.className = 'why'; why.textContent = e && e.message; li.appendChild(why);
+      }
+      list.appendChild(li);
+    }
+    localStorage.clear();
+    var ok = passed === tests.length;
+    var s = document.getElementById('summary');
+    s.className = ok ? 'pass' : 'fail';
+    s.textContent = (ok ? 'ВСЁ ПРОШЛО: ' : 'ЕСТЬ ПАДЕНИЯ: ') + passed + ' из ' + tests.length;
+    document.title = (ok ? 'PASS ' : 'FAIL ') + passed + '/' + tests.length;
+    window.__results = { passed: passed, total: tests.length };
+  })();
+})();
+</script>
+</body>
+</html>
