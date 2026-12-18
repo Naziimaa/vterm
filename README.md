@@ -54,6 +54,7 @@ rm -rf /              # не получится
 * [prompts/](prompts/README.md) — лог промптов
 * [docs/traps.md](docs/traps.md) — ловушки для разбора: XSS, пути, кавычки,
   история, rm/mv/cp, конвейеры, телефон и анти-пример «настоящего» shell в вебе
+* [docs/demo.md](docs/demo.md) — шпаргалка: как показать проект за 5 минут
 * [docs/xss-demo.html](docs/xss-demo.html) — живое демо XSS для занятия
 
 ## Структура
